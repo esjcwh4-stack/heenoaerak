@@ -19,6 +19,10 @@
     '중병': { clause: '1-4-2', amount: 300000, target: '본인' }
   };
 
+  function getActiveYear() {
+    return Math.max(CFG.CURRENT_YEAR || 2027, new Date().getFullYear());
+  }
+
   const state = {
     demoMode: !CFG.API_URL || location.search.includes('demo=1'),
     entryKey: '',
@@ -36,7 +40,7 @@
     prefillMeetingId: '',
     prefillEventId: '',
     meetingFilter: '전체',
-    ledgerYear: CFG.CURRENT_YEAR || 2026,
+    ledgerYear: getActiveYear(),
     showCanceled: false,
     historySub: 'events', // 'events' | 'officers'
     eventMemberFilter: '전체',
@@ -465,7 +469,7 @@
   }
 
   function getAvailableYears() {
-    const baseYr = CFG.CURRENT_YEAR || new Date().getFullYear();
+    const baseYr = getActiveYear();
     const set = new Set([2022, 2023, 2024, 2025, 2026, baseYr, baseYr + 1]);
     (state.data?.ledger || []).forEach((r) => { const y = num(r['귀속연도']); if (y) set.add(y); });
     (state.data?.duesCriteria || []).forEach((c) => { const y = num(c['연도']); if (y) set.add(y); });
@@ -725,17 +729,22 @@
     const bal = calcBalances();
     const activeDep = (state.data.deposits || []).find((d) => d['상태'] === '유지중');
     const nextM = getNextMeeting();
-    const baseYear = CFG.CURRENT_YEAR || new Date().getFullYear();
+    const baseYear = getActiveYear();
     const duesYear = baseYear;
     const dues = calcDuesStatus(duesYear);
     const myDues = dues.items.find((i) => i.name === state.me);
     const myDuesTxt = myDues ? (myDues.mark === '○' ? '내 회비 납부' : (myDues.mark === '△' ? `내 회비 일부(${won(myDues.paid)}원)` : '내 회비 미납')) : '';
-    const unpaidTxt = dues.unpaidNames.length
-      ? '미납 ' + dues.unpaidNames.map((u) => u.name + (u.reason === '해외' ? ' (해외체류)' : '')).join(', ')
-      : '전원 완납';
+    const unpaidTxt = dues.unpaidNames.length === 0
+      ? '전원 완납'
+      : (dues.unpaidNames.length <= 4
+        ? '미납 ' + dues.unpaidNames.map((u) => u.name + (u.reason === '해외' ? ' (해외체류)' : '')).join(', ')
+        : `미납 ${dues.unpaidNames.length}명`);
 
-    const curOff = (state.data.officers || []).find((o) => num(o['연도']) === baseYear);
-    const nextOff = (state.data.officers || []).find((o) => num(o['연도']) === baseYear + 1);
+    const offNext = (state.data.officers || []).find((o) => num(o['연도']) === baseYear + 1);
+    const offCur = (state.data.officers || []).find((o) => num(o['연도']) === baseYear);
+    const offPrev = (state.data.officers || []).find((o) => num(o['연도']) === baseYear - 1);
+    const curOff = offNext ? offCur : offPrev;
+    const nextOff = offNext || offCur;
 
     let nextMeetingHtml = '<div class="plain">확정된 모임이 없습니다.</div>';
     if (nextM) {
@@ -818,7 +827,7 @@
     });
     const openDues = $('home-open-dues');
     if (openDues) {
-      openDues.onclick = () => { state.tab = 'ledger'; state.ledgerYear = CFG.CURRENT_YEAR || 2026; state.subview = null; render(); };
+      openDues.onclick = () => { state.tab = 'ledger'; state.ledgerYear = getActiveYear(); state.subview = null; render(); };
     }
     if ($('home-add-ledger')) $('home-add-ledger').onclick = () => openLedgerForm(null);
     if ($('home-add-meeting')) $('home-add-meeting').onclick = () => openMeetingForm(null);

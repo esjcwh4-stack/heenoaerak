@@ -10,5 +10,5 @@ window.HINO_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbw5tycoI7Q_UuiyTsnHvonkL8rNXQF_TVLB_5xjgjKQZnXXXMVclU6FqsEu1auIp6ii/exec',
   APP_TITLE: '희노애락',
   APP_SUBTITLE: '喜怒哀樂',
-  CURRENT_YEAR: 2026
+  CURRENT_YEAR: 2027
 };
