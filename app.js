@@ -1071,7 +1071,7 @@
       </div>
 
       <section style="padding-top:18px">
-        <h2>회비 납부<span class="meta">${dues.paidCount} / ${dues.totalCount}명</span></h2>
+        <h2>회비 납부${state.isOfficer ? ' · 이름 눌러 체크' : ''}<span class="meta">${dues.paidCount} / ${dues.totalCount}명</span></h2>
         <div class="who">
           ${dues.items.map((u) => {
             const cls = [
