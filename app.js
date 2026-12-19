@@ -39,6 +39,7 @@
     cancelTarget: null, // { kind: 'ledger' | 'event', id: string, title: string, warn: string }
     prefillMeetingId: '',
     prefillEventId: '',
+    prefillDues: null, // { member, year, amount, reason }
     meetingFilter: '전체',
     ledgerYear: getActiveYear(),
     showCanceled: false,
@@ -1078,9 +1079,13 @@
               u.mark === '×' ? 'unpaid' : (u.mark === '△' ? 'partial' : '')
             ].filter(Boolean).join(' ');
             const tip = `${u.reason} 기준 ${won(u.expected)}원 / 납부 ${won(u.paid)}원`;
+            if (state.isOfficer) {
+              return `<button type="button" class="${cls}" data-dues-member="${esc(u.name)}" title="${esc(tip)}" style="text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px">${esc(u.name)}<i>${u.mark}</i></button>`;
+            }
             return `<span class="${cls}" title="${esc(tip)}">${esc(u.name)}<i>${u.mark}</i></span>`;
           }).join('')}
         </div>
+        ${state.isOfficer ? `<div class="hint" style="font-size:0.8125rem;color:var(--sub);margin-top:6px">회원 이름을 누르면 회비 입금(×/△) 또는 수정·취소(○)가 바로 열립니다.</div>` : ''}
       </section>
 
       <div class="sum">
@@ -1153,6 +1158,34 @@
     if ($('btn-new-ledger')) $('btn-new-ledger').onclick = () => openLedgerForm(null);
     $('copy-finance').onclick = () => copyText(buildFinanceReport(state.ledgerYear), `${state.ledgerYear}년 회계 보고 문구를 복사했습니다.`);
     $('toggle-canceled').onclick = () => { state.showCanceled = !state.showCanceled; render(); };
+
+    document.querySelectorAll('[data-dues-member]').forEach((b) => {
+      b.onclick = () => {
+        const name = b.dataset.duesMember;
+        const dues = calcDuesStatus(state.ledgerYear);
+        const u = dues.items.find((x) => x.name === name);
+        if (!u) return;
+        if (u.mark === '○') {
+          const paidRows = activeLedger()
+            .filter((r) => num(r['귀속연도']) === state.ledgerYear && r['분류'] === '회비' && r['구분'] === '입금' && r['대상회원'] === name)
+            .sort((a, b2) => String(b2['거래일']).localeCompare(String(a['거래일'])));
+          if (paidRows.length) {
+            openLedgerForm(paidRows[0]['거래번호']);
+          } else {
+            toast(`${name} 님은 ${state.ledgerYear}년 기준 0원(면제) 처리되어 있습니다.`);
+          }
+        } else {
+          openLedgerForm(null, {
+            dues: {
+              member: name,
+              year: state.ledgerYear,
+              amount: Math.max(0, u.expected - u.paid),
+              reason: u.reason
+            }
+          });
+        }
+      };
+    });
 
     document.querySelectorAll('[data-edit-ledger]').forEach((b) => {
       b.onclick = () => openLedgerForm(b.dataset.editLedger);
@@ -1538,6 +1571,7 @@
       state.editId = editId || null;
       state.prefillMeetingId = opts.meetingId || '';
       state.prefillEventId = opts.eventId || '';
+      state.prefillDues = opts.dues || null;
       state.subview = 'ledgerForm';
       render();
       window.scrollTo(0, 0);
@@ -1547,17 +1581,19 @@
   function renderLedgerForm() {
     const existing = state.editId ? (state.data.ledger || []).find((r) => r['거래번호'] === state.editId) : null;
     const preEvent = state.prefillEventId ? (state.data.events || []).find((e) => e['번호'] === state.prefillEventId) : null;
+    const preDues = state.prefillDues;
+    const duesLabel = preDues ? `${preDues.member} ${preDues.year}년 회비${preDues.reason && preDues.reason !== '일반' ? ' (' + preDues.reason + ')' : ''}` : '';
     const r = existing || {
       '거래일': todayIso(),
       '계좌': '모임통장',
-      '구분': preEvent ? '출금' : '출금',
-      '분류': state.prefillMeetingId ? '모임비' : (preEvent ? '경조사' : '모임비'),
-      '금액': preEvent ? num(preEvent['당시 기준 금액']) : '',
-      '대상회원': preEvent ? preEvent['회원'] : '',
-      '귀속연도': state.ledgerYear,
+      '구분': preDues ? '입금' : '출금',
+      '분류': preDues ? '회비' : (state.prefillMeetingId ? '모임비' : (preEvent ? '경조사' : '모임비')),
+      '금액': preDues ? preDues.amount : (preEvent ? num(preEvent['당시 기준 금액']) : ''),
+      '대상회원': preDues ? preDues.member : (preEvent ? preEvent['회원'] : ''),
+      '귀속연도': preDues ? preDues.year : state.ledgerYear,
       '모임번호': state.prefillMeetingId || '',
       '경조사번호': state.prefillEventId || '',
-      '내용': preEvent ? `${preEvent['회원']} ${preEvent['유형']}` : '',
+      '내용': preDues ? duesLabel : (preEvent ? `${preEvent['회원']} ${preEvent['유형']}` : ''),
       '증빙 링크': ''
     };
     const meetings = (state.data.meetings || []).slice().reverse();
@@ -1624,18 +1660,34 @@
             <input id="lf-reason" type="text" required placeholder="예: 영수증 재확인으로 금액 정정">
             <div class="hint">수정 사유는 회원 장부 화면에 '수정됨(사유)'로 표시됩니다.</div>
           </div>` : ''}
-          <div class="act-row"><button type="submit" class="act primary" style="width:100%">저장</button></div>
+          <div class="act-row">
+            <button type="submit" class="act primary" style="flex:1">저장</button>
+            ${existing && existing['상태'] !== '취소' ? `<button type="button" class="act danger" id="lf-go-cancel">이 거래 취소</button>` : ''}
+          </div>
         </form>
       </section>`;
   }
 
   function bindLedgerForm() {
     $('lf-cancel').onclick = () => {
+      state.prefillDues = null;
       state.subview = state.prefillMeetingId ? 'meetingDetail' : null;
       render();
     };
+    if ($('lf-go-cancel')) {
+      $('lf-go-cancel').onclick = () => {
+        const row = (state.data.ledger || []).find((r) => r['거래번호'] === state.editId);
+        const warn = row && (row['모임번호'] || row['경조사번호'])
+          ? `주의: 이 거래는 ${row['모임번호'] || row['경조사번호']}에 연결되어 있습니다.`
+          : '';
+        state.cancelTarget = { kind: 'ledger', id: state.editId, title: row ? `${row['내용']} (${won(row['금액'])}원)` : state.editId, warn };
+        state.subview = 'cancelForm';
+        render();
+        window.scrollTo(0, 0);
+      };
+    }
     $('lf-date').onchange = () => {
-      if ($('lf-date').value) $('lf-year').value = $('lf-date').value.slice(0, 4);
+      if (!state.prefillDues && $('lf-date').value) $('lf-year').value = $('lf-date').value.slice(0, 4);
     };
     if (!state.editId) {
       $('lf-cat').onchange = () => {
