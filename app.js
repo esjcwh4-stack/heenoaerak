@@ -228,7 +228,13 @@
       }
       throw new Error(json.message || '요청 처리에 실패했습니다.');
     }
+    const hadOfficerPass = !!(body.officerPass !== undefined ? body.officerPass : state.officerPass);
     state.isOfficer = !!json.isOfficer;
+    if (action === 'bootstrap' && hadOfficerPass && !state.isOfficer) {
+      state.officerPass = '';
+      safeLsDel(STORAGE.OFFICER);
+      toast('임원 암호가 변경되어 임원 모드가 해제되었습니다. 다시 입력해 주세요.');
+    }
     if (json.data) {
       state.data = json.data;
       safeLsSet(STORAGE.CACHE, JSON.stringify(json.data));
@@ -1534,6 +1540,10 @@
     $('mf-cancel').onclick = () => { state.subview = state.editId ? 'meetingDetail' : null; render(); };
     $('meeting-form').onsubmit = async (e) => {
       e.preventDefault();
+      const subBtn = e.target.querySelector('button[type="submit"]');
+      if (subBtn.disabled) return;
+      subBtn.disabled = true;
+      subBtn.textContent = '저장 중…';
       const payload = {
         '모임번호': state.editId || '',
         '종류': $('mf-kind').value,
@@ -1561,6 +1571,8 @@
         toast('모임이 저장되었습니다.');
         render();
       } catch (err) {
+        subBtn.disabled = false;
+        subBtn.textContent = '저장';
         toast(err.message);
       }
     };
@@ -1698,6 +1710,10 @@
     }
     $('ledger-form').onsubmit = async (e) => {
       e.preventDefault();
+      const subBtn = e.target.querySelector('button[type="submit"]');
+      if (subBtn.disabled) return;
+      subBtn.disabled = true;
+      subBtn.textContent = '저장 중…';
       const payload = {
         '거래번호': state.editId || '',
         '거래일': $('lf-date').value,
@@ -1716,9 +1732,13 @@
       try {
         await apiCall('saveLedger', { payload, reason });
         state.ledgerYear = payload['귀속연도'];
-        if (state.prefillMeetingId) {
+        const backToMeeting = state.prefillMeetingId;
+        state.prefillDues = null;
+        state.prefillMeetingId = '';
+        state.prefillEventId = '';
+        if (backToMeeting) {
           state.tab = 'meetings';
-          state.selectedMeetingId = state.prefillMeetingId;
+          state.selectedMeetingId = backToMeeting;
           state.subview = 'meetingDetail';
         } else {
           state.tab = 'ledger';
@@ -1727,6 +1747,8 @@
         toast('장부에 저장되었습니다.');
         render();
       } catch (err) {
+        subBtn.disabled = false;
+        subBtn.textContent = '저장';
         toast(err.message);
       }
     };
@@ -1792,6 +1814,10 @@
     };
     $('event-form').onsubmit = async (e) => {
       e.preventDefault();
+      const subBtn = e.target.querySelector('button[type="submit"]');
+      if (subBtn.disabled) return;
+      subBtn.disabled = true;
+      subBtn.textContent = '저장 중…';
       const payload = {
         '날짜': $('ef-date').value,
         '회원': $('ef-member').value,
@@ -1810,6 +1836,8 @@
         toast('경조사가 등록되었습니다. 송금 시 장부에 연결해 주세요.');
         render();
       } catch (err) {
+        subBtn.disabled = false;
+        subBtn.textContent = '등록';
         toast(err.message);
       }
     };
@@ -1843,9 +1871,13 @@
     $('cf-back').onclick = () => { state.cancelTarget = null; state.subview = null; render(); };
     $('cancel-form').onsubmit = async (e) => {
       e.preventDefault();
+      const subBtn = e.target.querySelector('button[type="submit"]');
+      if (subBtn.disabled) return;
       const t = state.cancelTarget;
       const reason = $('cf-reason').value.trim();
       if (!t || !reason) return;
+      subBtn.disabled = true;
+      subBtn.textContent = '처리 중…';
       try {
         if (t.kind === 'ledger') {
           await apiCall('cancelLedger', { transactionId: t.id, reason });
@@ -1858,6 +1890,8 @@
         state.subview = null;
         render();
       } catch (err) {
+        subBtn.disabled = false;
+        subBtn.textContent = '취소 확정';
         toast(err.message);
       }
     };
@@ -1913,8 +1947,12 @@
     $('officer-modal').onclick = (e) => { if (e.target === $('officer-modal')) closeOfficerModal(); };
     $('officer-form').onsubmit = async (e) => {
       e.preventDefault();
+      const subBtn = e.target.querySelector('button[type="submit"]');
+      if (subBtn.disabled) return;
       const pass = $('officer-pass-input').value.trim();
       if (!pass) return;
+      subBtn.disabled = true;
+      subBtn.textContent = '확인 중…';
       try {
         await apiCall('verifyOfficer', { officerPass: pass });
         state.officerPass = pass;
@@ -1927,6 +1965,9 @@
         else render();
       } catch (err) {
         toast(err.message || '임원 암호가 맞지 않습니다.');
+      } finally {
+        subBtn.disabled = false;
+        subBtn.textContent = '확인';
       }
     };
   }

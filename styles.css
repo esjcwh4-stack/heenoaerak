@@ -216,6 +216,7 @@ h2 .meta { font-weight: 400; color: var(--sub); }
 .act.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .act.dark { background: var(--ink); color: #fff; }
 .act.danger { border-color: var(--danger); color: var(--danger); }
+.act:disabled { opacity: 0.5; cursor: wait; }
 .act-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 /* 포커스 가시성 */
