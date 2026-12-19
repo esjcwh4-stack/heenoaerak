@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="format-detection" content="telephone=no">
+<title>희노애락</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23002FA7'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='sans-serif' font-size='16' font-weight='700' fill='%23ffffff'%3E%ED%9D%AC%3C/text%3E%3C/svg%3E">
+<!-- 홈 화면 추가 시 #key= 입장키가 잘리지 않도록 PWA manifest.json(start_url)을 의도적으로 두지 않는다 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<div class="shell" id="app">
+  <div class="sticky-top" id="chrome-top">
+    <header class="top">
+      <div class="name" id="top-title">희노애락<span>喜怒哀樂</span></div>
+      <div class="aside" id="top-aside"></div>
+    </header>
+    <nav class="tabs" id="top-tabs" aria-label="주 메뉴">
+      <button type="button" data-tab="home" aria-current="page">홈</button>
+      <button type="button" data-tab="meetings">모임</button>
+      <button type="button" data-tab="ledger">장부</button>
+      <button type="button" data-tab="history">이력</button>
+      <button type="button" data-tab="rules">회칙</button>
+    </nav>
+  </div>
+
+  <div class="status-strip" id="status-strip" hidden>
+    <span id="status-text"></span>
+    <button type="button" class="link" id="status-action" hidden></button>
+  </div>
+
+  <main id="view" tabindex="-1"></main>
+
+  <footer class="foot" id="chrome-foot">
+    <div>
+      <span id="sync-stamp">불러오는 중</span>
+      <button type="button" class="link" id="btn-refresh" style="margin-left:10px">새로고침</button>
+    </div>
+    <div>
+      <button type="button" class="link" id="btn-officer">임원 모드</button>
+    </div>
+  </footer>
+</div>
+
+<!-- 유일한 팝업: 임원 암호 입력 (설계안 2.4 U9) -->
+<div class="modal-backdrop" id="officer-modal" hidden role="dialog" aria-modal="true" aria-labelledby="officer-modal-title">
+  <div class="modal-box">
+    <h3 id="officer-modal-title">임원 암호 입력</h3>
+    <p id="officer-modal-desc">모임·장부·경조사 입력과 대리 참석 체크는 임원 암호가 필요합니다. 한 번 확인하면 이 기기가 기억합니다.</p>
+    <form id="officer-form">
+      <div class="field">
+        <label for="officer-pass-input">임원 암호</label>
+        <input id="officer-pass-input" type="password" autocomplete="current-password" required>
+        <div class="hint" id="officer-demo-hint" hidden>로컬 데모 모드: 아무 글자나(예: 2027) 입력하면 임원 모드가 열립니다.</div>
+      </div>
+      <div class="act-row">
+        <button type="submit" class="act primary">확인</button>
+        <button type="button" class="act" id="officer-cancel">취소</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden role="status" aria-live="polite"></div>
+
+<script src="./config.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
