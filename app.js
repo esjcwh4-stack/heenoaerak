@@ -361,9 +361,28 @@
       state.data = d;
       return { ok: true, isOfficer: true, result: { eventId: eid }, data: d };
     }
+    if (action === 'deleteMeeting') {
+      const mid = body.meetingId;
+      const linked = d.ledger.filter((r) => r['모임번호'] === mid && r['상태'] !== '취소').length;
+      if (linked > 0) throw new Error(`연결된 장부 내역이 ${linked}건 있어 삭제할 수 없습니다.`);
+      d.meetings = d.meetings.filter((m) => m['모임번호'] !== mid);
+      d.attendance = d.attendance.filter((a) => a['모임번호'] !== mid);
+      saveDemoData(d);
+      state.data = d;
+      return { ok: true, isOfficer: true, data: d };
+    }
     if (action === 'cancelEvent') {
       const idx = d.events.findIndex((e) => e['번호'] === body.eventId);
       if (idx >= 0) d.events[idx]['상태'] = '취소';
+      saveDemoData(d);
+      state.data = d;
+      return { ok: true, isOfficer: true, data: d };
+    }
+    if (action === 'deleteEvent') {
+      const eid = body.eventId;
+      const linked = d.ledger.filter((r) => r['경조사번호'] === eid && r['상태'] !== '취소').length;
+      if (linked > 0) throw new Error(`연결된 장부 내역이 ${linked}건 있어 삭제할 수 없습니다.`);
+      d.events = d.events.filter((e) => e['번호'] !== eid);
       saveDemoData(d);
       state.data = d;
       return { ok: true, isOfficer: true, data: d };
@@ -875,10 +894,33 @@
                   </button>
                 </span>
                 <span class="a"><button type="button" class="link" data-open-meeting="${esc(m['모임번호'])}">${cost ? won(cost) + ' ›' : '보기 ›'}</button></span>
+                ${state.isOfficer ? `
+                <div class="row-actions">
+                  <button type="button" class="link" data-edit-meeting="${esc(m['모임번호'])}" style="min-height:36px">수정</button>
+                  <button type="button" class="link" data-delete-meeting="${esc(m['모임번호'])}" style="min-height:36px;color:var(--danger)">삭제</button>
+                </div>` : ''}
               </li>`;
           }).join('')}
         </ul>` : '<div class="plain">등록된 모임이 없습니다.</div>'}
       </section>`;
+  }
+
+  function openDeleteMeeting(mid) {
+    requireOfficerAction('모임을 삭제하려면 임원 암호가 필요합니다.', () => {
+      const m = (state.data.meetings || []).find((x) => x['모임번호'] === mid);
+      const linked = activeLedger().filter((r) => r['모임번호'] === mid).length;
+      const warn = linked ? `연결된 장부 내역이 ${linked}건 있어 삭제할 수 없습니다. 장부 연결을 먼저 해제하거나 모임 상태를 '취소'로 변경해 주세요.` : '';
+      state.cancelTarget = {
+        kind: 'meeting',
+        id: mid,
+        title: m ? `${m['제목']} (${m['시작일'] || '날짜 미정'})` : mid,
+        warn,
+        blocked: linked > 0
+      };
+      state.subview = 'cancelForm';
+      render();
+      window.scrollTo(0, 0);
+    });
   }
 
   function bindMeetings() {
@@ -887,6 +929,12 @@
     });
     document.querySelectorAll('[data-open-meeting]').forEach((b) => {
       b.onclick = () => { state.selectedMeetingId = b.dataset.openMeeting; state.subview = 'meetingDetail'; render(); window.scrollTo(0, 0); };
+    });
+    document.querySelectorAll('[data-edit-meeting]').forEach((b) => {
+      b.onclick = () => openMeetingForm(b.dataset.editMeeting);
+    });
+    document.querySelectorAll('[data-delete-meeting]').forEach((b) => {
+      b.onclick = () => openDeleteMeeting(b.dataset.deleteMeeting);
     });
     if ($('btn-new-meeting')) $('btn-new-meeting').onclick = () => openMeetingForm(null);
   }
@@ -908,7 +956,7 @@
     return `
       <div class="back-bar">
         <button type="button" class="link" id="btn-back-meetings">‹ 목록으로</button>
-        ${state.isOfficer ? `<button type="button" class="link" id="btn-edit-meeting">수정</button>` : ''}
+        ${state.isOfficer ? `<div style="display:flex;gap:12px"><button type="button" class="link" id="btn-edit-meeting">수정</button><button type="button" class="link" id="btn-delete-meeting" style="color:var(--danger)">삭제</button></div>` : ''}
       </div>
 
       <div class="date-head">
@@ -996,6 +1044,7 @@
     if (!m) return;
     $('btn-back-meetings').onclick = () => { state.subview = null; render(); };
     if ($('btn-edit-meeting')) $('btn-edit-meeting').onclick = () => openMeetingForm(m['모임번호']);
+    if ($('btn-delete-meeting')) $('btn-delete-meeting').onclick = () => openDeleteMeeting(m['모임번호']);
     if ($('btn-add-meeting-cost')) $('btn-add-meeting-cost').onclick = () => openLedgerForm(null, { meetingId: m['모임번호'] });
 
     document.querySelectorAll('[data-rsvp]').forEach((b) => {
@@ -1274,7 +1323,7 @@
                 ${state.isOfficer ? `
                 <div class="row-actions">
                   <button type="button" class="link" data-event-ledger="${esc(e['번호'])}" style="min-height:36px">+ 송금 장부 연결</button>
-                  <button type="button" class="link" data-cancel-event="${esc(e['번호'])}" style="min-height:36px;color:var(--danger)">취소</button>
+                  <button type="button" class="link" data-cancel-event="${esc(e['번호'])}" style="min-height:36px;color:var(--danger)">삭제</button>
                 </div>` : ''}
               </li>`;
           }).join('')}
@@ -1322,8 +1371,13 @@
         const eid = b.dataset.cancelEvent;
         const ev = (state.data.events || []).find((e) => e['번호'] === eid);
         const linked = activeLedger().filter((r) => r['경조사번호'] === eid).length;
-        const warn = linked ? `주의: 연결된 장부 줄이 ${linked}건 있습니다. 경조사 취소 후 장부 줄도 각각 취소해야 합니다.` : '';
-        state.cancelTarget = { kind: 'event', id: eid, title: ev ? `${ev['회원']} ${ev['유형']}` : eid, warn };
+        const warn = linked ? `주의: 연결된 장부 줄이 ${linked}건 있어 행을 완전히 지우지 않고 '취소' 처리합니다. 장부 줄도 각각 취소해 주세요.` : '';
+        state.cancelTarget = {
+          kind: linked ? 'event' : 'eventDelete',
+          id: eid,
+          title: ev ? `${ev['회원']} ${ev['유형']}` : eid,
+          warn
+        };
         state.subview = 'cancelForm';
         render();
         window.scrollTo(0, 0);
@@ -1531,13 +1585,17 @@
           <div class="field"><label for="mf-rev">후기</label><textarea id="mf-rev" placeholder="간단한 후기">${esc(m['후기'])}</textarea></div>
           <div class="field"><label for="mf-memo">장소 메모 (주차·방·재방문 여부)</label><input id="mf-memo" type="text" value="${esc(m['장소 메모'])}"></div>
           <div class="field"><label for="mf-photo">공유 사진 앨범 링크</label><input id="mf-photo" type="url" value="${esc(m['사진 링크'])}" placeholder="https://..."></div>
-          <div class="act-row"><button type="submit" class="act primary" style="width:100%">저장</button></div>
+          <div class="act-row">
+            <button type="submit" class="act primary" style="flex:1">저장</button>
+            ${existing ? `<button type="button" class="act danger" id="mf-delete">이 모임 삭제</button>` : ''}
+          </div>
         </form>
       </section>`;
   }
 
   function bindMeetingForm() {
     $('mf-cancel').onclick = () => { state.subview = state.editId ? 'meetingDetail' : null; render(); };
+    if ($('mf-delete')) $('mf-delete').onclick = () => openDeleteMeeting(state.editId);
     $('meeting-form').onsubmit = async (e) => {
       e.preventDefault();
       const subBtn = e.target.querySelector('button[type="submit"]');
@@ -1845,23 +1903,28 @@
 
   function renderCancelForm() {
     const t = state.cancelTarget;
-    if (!t) return '<section><div class="plain">취소 대상이 없습니다.</div></section>';
+    if (!t) return '<section><div class="plain">대상이 없습니다.</div></section>';
+    const isHardDelete = t.kind === 'meeting' || t.kind === 'eventDelete';
+    const heading = t.kind === 'meeting' ? '모임 삭제' : (t.kind === 'eventDelete' ? '경조사 삭제' : (t.kind === 'ledger' ? '장부 거래 취소' : '경조사 기록 취소'));
+    const desc = isHardDelete
+      ? '목록과 시트에서 삭제되며, 변경로그에 삭제 기록과 사유가 남습니다.'
+      : "행을 삭제하지 않고 상태를 '취소'로 바꾸며 목록에서 숨겨집니다(변경로그에 사유 기록).";
     return `
       <div class="back-bar"><button type="button" class="link" id="cf-back">‹ 돌아가기</button><span class="label">${esc(t.id)}</span></div>
       <section>
-        <h2>${t.kind === 'ledger' ? '장부 거래 취소' : '경조사 기록 취소'}</h2>
+        <h2>${heading}</h2>
         <div class="plain">
           <b>${esc(t.title)}</b>
-          <em>행을 삭제하지 않고 상태를 '취소'로 바꾸며 변경로그에 사유가 남습니다.</em>
+          <em>${desc}</em>
         </div>
         ${t.warn ? `<div class="plain" style="color:var(--danger);font-weight:600">${esc(t.warn)}</div>` : ''}
         <form id="cancel-form" class="form-stack">
           <div class="field">
-            <label for="cf-reason">취소 사유 (필수)</label>
-            <input id="cf-reason" type="text" required placeholder="예: 중복 입력 / 결제 취소">
+            <label for="cf-reason">${isHardDelete ? '삭제 사유 (필수)' : '취소 사유 (필수)'}</label>
+            <input id="cf-reason" type="text" required value="${isHardDelete ? '중복 등록' : ''}" placeholder="예: 중복 등록 / 오입력">
           </div>
           <div class="act-row">
-            <button type="submit" class="act danger" style="width:100%">취소 확정</button>
+            <button type="submit" class="act danger" style="width:100%" ${t.blocked ? 'disabled' : ''}>${isHardDelete ? '삭제 확정' : '취소 확정'}</button>
           </div>
         </form>
       </section>`;
@@ -1875,11 +1938,21 @@
       if (subBtn.disabled) return;
       const t = state.cancelTarget;
       const reason = $('cf-reason').value.trim();
-      if (!t || !reason) return;
+      if (!t || !reason || t.blocked) return;
+      const isHardDelete = t.kind === 'meeting' || t.kind === 'eventDelete';
       subBtn.disabled = true;
       subBtn.textContent = '처리 중…';
       try {
-        if (t.kind === 'ledger') {
+        if (t.kind === 'meeting') {
+          await apiCall('deleteMeeting', { meetingId: t.id, reason });
+          state.selectedMeetingId = null;
+          state.tab = 'meetings';
+          toast('모임이 삭제되었습니다.');
+        } else if (t.kind === 'eventDelete') {
+          await apiCall('deleteEvent', { eventId: t.id, reason });
+          state.tab = 'history';
+          toast('경조사가 삭제되었습니다.');
+        } else if (t.kind === 'ledger') {
           await apiCall('cancelLedger', { transactionId: t.id, reason });
           toast('거래가 취소 처리되었습니다.');
         } else {
@@ -1891,7 +1964,7 @@
         render();
       } catch (err) {
         subBtn.disabled = false;
-        subBtn.textContent = '취소 확정';
+        subBtn.textContent = isHardDelete ? '삭제 확정' : '취소 확정';
         toast(err.message);
       }
     };
