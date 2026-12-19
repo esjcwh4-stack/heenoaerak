@@ -1876,6 +1876,16 @@
     state.officerPass = safeLsGet(STORAGE.OFFICER);
     bindGlobalChrome();
 
+    window.addEventListener('hashchange', () => {
+      const k = readKeyFromHash();
+      if (k && k !== state.entryKey) {
+        state.entryKey = k;
+        safeLsSet(STORAGE.KEY, k);
+        state.subview = null;
+        syncBootstrap(false);
+      }
+    });
+
     // 실제 배포 모드에서 입장키가 없으면 입력 화면
     if (!state.demoMode && !state.entryKey) {
       state.subview = 'entryGate';
